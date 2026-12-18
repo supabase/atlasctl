@@ -564,3 +564,58 @@ func TestLiveDiff_NamespaceFalsePositive_OptionsChanged(t *testing.T) {
 	assert.Empty(t, findChanges(cs, key, plan.ChangeStop), "namespace-only difference is cancelled")
 	assert.Len(t, findChanges(cs, key, plan.ChangeNoOp), 1)
 }
+
+// ghostFixture builds desired+state for one key whose recorded measurement has
+// the given live status.
+func ghostFixture(status uint) (map[plan.MsmKey]plan.MsmSpec, plan.StateFile, *plan.FakeMsmClient) {
+	key := plan.MsmKey{Name: "dns-canary", Cohort: "high-freq"}
+	desired := map[plan.MsmKey]plan.MsmSpec{
+		key: {
+			Namespace: "atlasctl",
+			Target:    "canary.supabase.co",
+			Type:      plan.MsmTypeDNS,
+			Interval:  60,
+			ProbeIDs:  []uint32{1},
+		},
+	}
+	state := plan.NewStateFile()
+	state.SetRecord("dns-canary", "high-freq", plan.MsmRecord{
+		MsmID:     12345678,
+		Namespace: "atlasctl",
+		Target:    "canary.supabase.co",
+		Type:      "dns",
+		Interval:  60,
+		ProbeIDs:  []uint32{1},
+	})
+	client := &plan.FakeMsmClient{Measurements: map[uint64]plan.MsmInfo{
+		12345678: {ID: 12345678, Description: "[atlasctl:dns-canary:high-freq]", StatusID: status},
+	}}
+	return desired, state, client
+}
+
+// A measurement in a terminal status (here Failed=7) cannot be mutated, so
+// LiveDiff must plan a Create (no Stop) and still warn.
+func TestLiveDiff_TerminalStatusRecreates(t *testing.T) {
+	for _, status := range []uint{4, 5, 6, 7, 8, 9} {
+		desired, state, client := ghostFixture(status)
+		cs, warnings, err := plan.LiveDiff(context.Background(), desired, state, client, defaultCodec())
+		require.NoError(t, err)
+		require.Len(t, warnings, 1, "status %d", status)
+		assert.Equal(t, plan.DriftGhost, warnings[0].Kind)
+		require.Len(t, cs, 1, "status %d", status)
+		assert.Equal(t, plan.ChangeCreate, cs[0].Kind, "status %d", status)
+		require.NotNil(t, cs[0].Desired)
+	}
+}
+
+// Pending statuses (Specified=0, Scheduled=1) are not dead; warn only.
+func TestLiveDiff_PendingStatusDoesNotRecreate(t *testing.T) {
+	for _, status := range []uint{0, 1} {
+		desired, state, client := ghostFixture(status)
+		cs, warnings, err := plan.LiveDiff(context.Background(), desired, state, client, defaultCodec())
+		require.NoError(t, err)
+		require.Len(t, warnings, 1)
+		require.Len(t, cs, 1)
+		assert.Equal(t, plan.ChangeNoOp, cs[0].Kind, "status %d", status)
+	}
+}
