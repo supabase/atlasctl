@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- `LiveDiff` now plans a recreate (Create, no Stop) when state references a measurement whose live status is terminal (Stopped, Forced to stop, No suitable probes, Failed, Denied, Canceled). Previously it only emitted a ghost warning, so apply attempted an in-place `AddParticipants` and failed with `410 Gone`.
+
 ## [0.2.2] - 2026-11-11
 
 ### Fixed

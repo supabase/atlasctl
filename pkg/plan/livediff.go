@@ -233,14 +233,24 @@ func LiveDiff(
 				return nil, nil, fmt.Errorf("checking measurement %d for namespace drift: %w", rec.MsmID, getErr)
 			}
 			if info.StatusID != msmStatusOngoing {
+				msg := fmt.Sprintf(
+					"state references measurement %d (%s/%s) which is not in live ongoing set",
+					rec.MsmID, msmName, cohortName,
+				)
+				// Terminal measurements cannot be mutated (the API answers 410
+				// Gone to participation requests), so recreate instead of
+				// leaving the static diff to plan an in-place change. No stop
+				// is scheduled: the measurement is already dead, and the new
+				// record overwrites the old one in state.
+				if spec, want := effective[key]; want && isTerminalMsmStatus(info.StatusID) {
+					cs = replaceWithCreate(cs, key, spec)
+					msg += fmt.Sprintf("; status %d is terminal, scheduling recreate", info.StatusID)
+				}
 				warnings = append(warnings, DriftWarning{
-					Kind:  DriftGhost,
-					Key:   key,
-					MsmID: rec.MsmID,
-					Message: fmt.Sprintf(
-						"state references measurement %d (%s/%s) which is not in live ongoing set",
-						rec.MsmID, msmName, cohortName,
-					),
+					Kind:    DriftGhost,
+					Key:     key,
+					MsmID:   rec.MsmID,
+					Message: msg,
 				})
 				continue
 			}
@@ -299,6 +309,28 @@ func cancelStopCreate(cs Changeset, key MsmKey, msmID uint64) Changeset {
 	}
 	out = append(out, Change{Kind: ChangeNoOp, Key: key, MsmID: msmID})
 	return out
+}
+
+// isTerminalMsmStatus reports whether a RIPE Atlas status ID means the
+// measurement will never produce results again: Stopped (4), Forced to stop
+// (5), No suitable probes (6), Failed (7), Denied (8) or Canceled (9).
+// Pending statuses (Specified 0, Scheduled 1) are deliberately excluded.
+func isTerminalMsmStatus(id uint) bool {
+	return id >= 4 && id <= 9
+}
+
+// replaceWithCreate removes all existing changes for key from cs and appends a
+// ChangeCreate only. Used when the old measurement is already terminal and
+// needs no stop.
+func replaceWithCreate(cs Changeset, key MsmKey, spec MsmSpec) Changeset {
+	out := cs[:0:0]
+	for _, ch := range cs {
+		if ch.Key != key {
+			out = append(out, ch)
+		}
+	}
+	d := spec
+	return append(out, Change{Kind: ChangeCreate, Key: key, Desired: &d})
 }
 
 // replaceWithStopCreate removes all existing changes for key from cs and
