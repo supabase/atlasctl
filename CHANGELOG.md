@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- `ApplyClient.StopMeasurement` now treats RIPE's `400 That measurement cannot be stopped` response as success, so deleting a measurement that already stopped no longer fails.
+
+### Changed
+
+- Exported `plan.IsTerminalMsmStatus` (previously unexported) so providers can detect terminal measurements before mutating them.
+
 ## [0.2.3] - 2026-12-18
 
 ### Fixed

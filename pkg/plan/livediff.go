@@ -242,7 +242,7 @@ func LiveDiff(
 				// leaving the static diff to plan an in-place change. No stop
 				// is scheduled: the measurement is already dead, and the new
 				// record overwrites the old one in state.
-				if spec, want := effective[key]; want && isTerminalMsmStatus(info.StatusID) {
+				if spec, want := effective[key]; want && IsTerminalMsmStatus(info.StatusID) {
 					cs = replaceWithCreate(cs, key, spec)
 					msg += fmt.Sprintf("; status %d is terminal, scheduling recreate", info.StatusID)
 				}
@@ -311,11 +311,11 @@ func cancelStopCreate(cs Changeset, key MsmKey, msmID uint64) Changeset {
 	return out
 }
 
-// isTerminalMsmStatus reports whether a RIPE Atlas status ID means the
+// IsTerminalMsmStatus reports whether a RIPE Atlas status ID means the
 // measurement will never produce results again: Stopped (4), Forced to stop
 // (5), No suitable probes (6), Failed (7), Denied (8) or Canceled (9).
 // Pending statuses (Specified 0, Scheduled 1) are deliberately excluded.
-func isTerminalMsmStatus(id uint) bool {
+func IsTerminalMsmStatus(id uint) bool {
 	return id >= 4 && id <= 9
 }
 

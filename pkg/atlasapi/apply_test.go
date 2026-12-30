@@ -2,6 +2,7 @@ package atlasapi
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -184,4 +185,13 @@ func TestSpecJSON_BadTime(t *testing.T) {
 	spec.Options.Common.StartTime = "tomorrow"
 	_, err := specJSON(spec)
 	assert.ErrorContains(t, err, "start_time")
+}
+
+func TestIsAlreadyStopped(t *testing.T) {
+	if !isAlreadyStopped(errors.New("0  Bad Request, That measurement cannot be stopped")) {
+		t.Fatal("expected already-stopped error to match")
+	}
+	if isAlreadyStopped(errors.New("500 internal error")) || isAlreadyStopped(nil) {
+		t.Fatal("unexpected match")
+	}
 }
