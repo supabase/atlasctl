@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-30
+
 ### Fixed
 
 - `ApplyClient.StopMeasurement` now treats RIPE's `400 That measurement cannot be stopped` response as success, so deleting a measurement that already stopped no longer fails.
