@@ -3,9 +3,11 @@ package atlasapi
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	goat "github.com/robert-kisteleki/goat"
+	"github.com/rs/zerolog/log"
 
 	"github.com/supabase/atlasctl/pkg/config"
 	"github.com/supabase/atlasctl/pkg/plan"
@@ -238,9 +240,23 @@ func (c *ApplyClient) StopMeasurement(ctx context.Context, id uint64) error {
 	ms.ApiKey(c.apiKey)
 	ms.Verbose(c.Verbose)
 	if err := ms.Stop(uint(id)); err != nil {
+		if isAlreadyStopped(err) {
+			// RIPE rejects stop requests for measurements that already
+			// finished (e.g. stopTime passed). The desired end state is
+			// reached, so treat it as success and let the caller drop it.
+			log.Warn().Uint64("id", id).Err(err).
+				Msg("measurement already stopped, treating stop as success")
+			return nil
+		}
 		return fmt.Errorf("Stop(%d): %w", id, err)
 	}
 	return nil
+}
+
+// isAlreadyStopped reports whether err is RIPE's 400 response for stopping a
+// measurement that is no longer running.
+func isAlreadyStopped(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "cannot be stopped")
 }
 
 // AddParticipants adds probeIDs to the ongoing measurement via a participation
